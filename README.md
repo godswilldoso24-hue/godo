@@ -2,17 +2,21 @@
 
 Godo helps freelancers and small sellers polish their client messages before sending them, on the platforms they already use. It is a browser extension with a small server behind it.
 
-This is the first working slice: **language polish**. You type or grab a rough message, Godo rewrites it clearly, and you insert it back into the page. Godo never sends a message for you.
+What works so far:
+
+- **Language polish.** You type or grab a rough message, Godo rewrites it clearly, and you insert it back into the page. Godo never sends a message for you.
+- **Accounts.** People create an account with an email and password. A new account gets 14 days of the full version, then drops to the free plan and keeps working.
+- **Daily limits.** Each plan has a daily number of polishes, counted on the server and saved, so it survives restarts and sign-outs.
 
 ## What is here
 
 | Folder | What it is |
 | --- | --- |
 | `extension/` | Chrome extension (side panel). Active on WhatsApp Web, Fiverr, Upwork, LinkedIn and Instagram. |
-| `server/` | Small Node server. Holds the AI call and enforces the daily allowance. |
+| `server/` | Small Node server. Holds the AI call, the accounts and the daily limits. |
 | `e2e/` | Browser test that loads the real extension against the server. |
 
-The extension holds nothing valuable. The AI prompt, the AI key and the usage limits all live on the server.
+The extension holds nothing valuable. The AI prompt, the AI key, the accounts and the usage limits all live on the server.
 
 ## Run it
 
@@ -44,7 +48,12 @@ Then load the extension in Chrome:
 | `PORT` | `8787` | Port the server listens on |
 | `GODO_MOCK` | off | Set to `1` to run without an AI key |
 | `GODO_MODEL` | `claude-opus-5-5` | Claude model used for polishing. `claude-haiku-5-5` is far cheaper per message. |
-| `GODO_DAILY_LIMIT` | `20` | Free polishes per install per day |
+| `GODO_FREE_LIMIT` | `10` | Polishes per day on the free plan |
+| `GODO_FULL_LIMIT` | `100` | Polishes per day during the trial and on the paid plan |
+| `GODO_TRIAL_DAYS` | `14` | Length of the trial for a new account |
+| `GODO_DB` | `data/godo.db` | Where accounts and usage are saved (a SQLite file) |
+
+The server needs Node 22.13 or newer, for its built-in SQLite.
 
 ## Tests
 
@@ -59,9 +68,17 @@ node e2e/run.cjs
 
 The second command needs Playwright with Chromium installed.
 
-## Known limits of this slice
+## How accounts are protected
 
-- **No accounts yet.** The daily allowance is tied to a random id the extension creates on install, so reinstalling resets it. Real sign-in and one-trial-per-account come next.
-- **Usage counts are kept in memory** and reset when the server restarts.
-- **The extension points at `http://localhost:8787`.** It needs a hosted server address before anyone else can use it.
+- Passwords are stored salted and hashed (scrypt), never as plain text.
+- The browser holds a sign-in token; the database holds only a hash of it. Sign-ins last 30 days.
+- Eight wrong passwords for one email lock sign-in for that email for 15 minutes.
+
+## Known limits
+
+- **Emails are not verified.** Nothing checks that an email is real, so someone can start a new trial with a made-up address. Email verification and one-trial-per-platform-account are the fix.
+- **No password reset yet.** That also needs the server to send email.
+- **No way to pay yet.** The paid plan exists in the server, but nothing sets it.
+- **The extension points at `http://localhost:8787`.** It needs a hosted server address, served over HTTPS, before anyone else can use it.
 - **Insert is tested on a plain text box and a basic rich-text box**, not yet on each platform's real message box.
+- **The real AI call has not been run.** Everything so far was tested in mock mode.

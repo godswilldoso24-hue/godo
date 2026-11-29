@@ -10,10 +10,24 @@
   <header>
     <img src="icons/48.png" alt="" width="28" height="28">
     <h1>Godo</h1>
-    <span id="allowance" class="muted"></span>
+    <span id="plan" class="chip" hidden></span>
   </header>
 
-  <main>
+  <main id="auth" hidden>
+    <h2 id="auth-title">Create your Godo account</h2>
+    <p class="muted" id="auth-lead">Start with 14 days of the full version. No card needed.</p>
+    <form id="auth-form">
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="email" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="new-password" minlength="8" required>
+      <button id="auth-submit" type="submit" class="primary">Create account</button>
+    </form>
+    <p id="auth-status" role="status" class="muted"></p>
+    <button id="auth-switch" type="button" class="link">I already have an account</button>
+  </main>
+
+  <main id="app" hidden>
     <label for="draft">Your message</label>
     <textarea id="draft" rows="6" placeholder="Type your rough message, or grab it from the page."></textarea>
 
@@ -39,6 +53,11 @@
       </div>
       <p class="muted small">Godo never sends for you. Read it, then send it yourself.</p>
     </section>
+
+    <footer class="muted small">
+      <span id="allowance"></span>
+      <span><span id="who"></span> · <button id="signout" type="button" class="link">Sign out</button></span>
+    </footer>
   </main>
 
   <script src="panel.js" type="module"></script>

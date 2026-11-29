@@ -14,14 +14,15 @@ const PAGE = `<!doctype html><title>stand-in chat</title>
 <textarea id="plain"></textarea>`;
 
 (async () => {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "godo-e2e-"));
+  const dbFile = path.join(profile, "godo.db");
   const server = spawn("node", ["src/server.js"], {
     cwd: path.join(root, "server"),
-    env: { ...process.env, GODO_MOCK: "1", GODO_DAILY_LIMIT: "2" },
+    env: { ...process.env, GODO_MOCK: "1", GODO_FREE_LIMIT: "1", GODO_FULL_LIMIT: "2", GODO_DB: dbFile },
     stdio: ["ignore", "pipe", "inherit"],
   });
   await new Promise((resolve) => server.stdout.once("data", resolve));
 
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "godo-e2e-"));
   const ext = path.join(root, "extension");
   const context = await chromium.launchPersistentContext(profile, {
     channel: "chromium",
@@ -45,6 +46,15 @@ const PAGE = `<!doctype html><title>stand-in chat</title>
     await panel.goto(`chrome-extension://${extensionId}/panel.html?tabId=${tabId}`);
     const status = panel.locator("#status");
 
+    // A new install starts signed out; create an account.
+    await panel.waitForSelector("#auth:not([hidden])");
+    await panel.fill("#email", "ada@example.com");
+    await panel.fill("#password", "correct horse");
+    await panel.click("#auth-submit");
+    await panel.waitForSelector("#app:not([hidden])");
+    assert.equal(await panel.textContent("#plan"), "Trial: 14 days left");
+    console.log("ok  sign-up starts the 14-day trial");
+
     for (const field of ["#rich", "#plain"]) {
       await chat.bringToFront();
       await chat.click(field);
@@ -66,10 +76,28 @@ const PAGE = `<!doctype html><title>stand-in chat</title>
       console.log(`ok  grab, polish and insert on ${field}`);
     }
 
-    assert.equal(await panel.textContent("#allowance"), "0 left today");
+    assert.equal(await panel.textContent("#allowance"), "0 of 2 polishes left today");
     await panel.click("#polish");
-    await panel.waitForFunction(() => /used today's free polishes/.test(document.getElementById("status").textContent));
+    await panel.waitForFunction(() => /used today's polishes/.test(document.getElementById("status").textContent));
     console.log("ok  daily limit is enforced by the server");
+
+    // Signing out and back in keeps the account's usage; a wrong password is refused.
+    await panel.click("#signout");
+    await panel.waitForSelector("#auth:not([hidden])");
+    await panel.fill("#email", "ada@example.com");
+    await panel.fill("#password", "wrong password");
+    await panel.click("#auth-submit");
+    await panel.waitForFunction(() => /not right/.test(document.getElementById("auth-status").textContent));
+    await panel.fill("#password", "correct horse");
+    await panel.click("#auth-submit");
+    await panel.waitForSelector("#app:not([hidden])");
+    assert.equal(await panel.textContent("#allowance"), "0 of 2 polishes left today");
+
+    // Reopening the panel stays signed in.
+    await panel.reload();
+    await panel.waitForSelector("#app:not([hidden])");
+    assert.equal(await panel.textContent("#who"), "ada@example.com");
+    console.log("ok  sign-out, sign-in and staying signed in");
   } finally {
     await context.close();
     server.kill();
