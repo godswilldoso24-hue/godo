@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Godo</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <header>
+    <img src="icons/48.png" alt="" width="28" height="28">
+    <h1>Godo</h1>
+    <span id="allowance" class="muted"></span>
+  </header>
+
+  <main>
+    <label for="draft">Your message</label>
+    <textarea id="draft" rows="6" placeholder="Type your rough message, or grab it from the page."></textarea>
+
+    <div class="row">
+      <button id="grab" type="button" class="secondary">Grab from page</button>
+      <select id="tone" aria-label="Tone">
+        <option value="professional">Professional</option>
+        <option value="friendly">Friendly</option>
+        <option value="short">Short</option>
+      </select>
+    </div>
+
+    <button id="polish" type="button" class="primary">Polish</button>
+
+    <p id="status" role="status" class="muted"></p>
+
+    <section id="result" hidden>
+      <label for="polished">Polished</label>
+      <textarea id="polished" rows="6"></textarea>
+      <div class="row">
+        <button id="insert" type="button" class="primary">Insert into page</button>
+        <button id="copy" type="button" class="secondary">Copy</button>
+      </div>
+      <p class="muted small">Godo never sends for you. Read it, then send it yourself.</p>
+    </section>
+  </main>
+
+  <script src="panel.js" type="module"></script>
+</body>
+</html>

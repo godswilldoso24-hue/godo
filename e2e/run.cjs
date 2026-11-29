@@ -1,0 +1,78 @@
+// End-to-end check: loads the real extension in Chromium against the server in
+// mock mode, and drives grab -> polish -> insert on a stand-in page.
+// Run with: node e2e/run.cjs   (needs Playwright with Chromium installed)
+const { chromium } = require("playwright");
+const { spawn } = require("node:child_process");
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const os = require("node:os");
+const fs = require("node:fs");
+
+const root = path.resolve(__dirname, "..");
+const PAGE = `<!doctype html><title>stand-in chat</title>
+<div id="rich" contenteditable="true" style="border:1px solid;min-height:40px"></div>
+<textarea id="plain"></textarea>`;
+
+(async () => {
+  const server = spawn("node", ["src/server.js"], {
+    cwd: path.join(root, "server"),
+    env: { ...process.env, GODO_MOCK: "1", GODO_DAILY_LIMIT: "2" },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  await new Promise((resolve) => server.stdout.once("data", resolve));
+
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "godo-e2e-"));
+  const ext = path.join(root, "extension");
+  const context = await chromium.launchPersistentContext(profile, {
+    channel: "chromium",
+    args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`],
+  });
+  try {
+    // Serve the stand-in page at a supported address so the content script loads.
+    await context.route("https://www.linkedin.com/**", (route) =>
+      route.fulfill({ contentType: "text/html", body: PAGE }));
+
+    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+    const extensionId = new URL(worker.url()).host;
+
+    const chat = await context.newPage();
+    await chat.goto("https://www.linkedin.com/messaging/");
+    await chat.bringToFront();
+    const tabId = await worker.evaluate(async () =>
+      (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0].id);
+
+    const panel = await context.newPage();
+    await panel.goto(`chrome-extension://${extensionId}/panel.html?tabId=${tabId}`);
+    const status = panel.locator("#status");
+
+    for (const field of ["#rich", "#plain"]) {
+      await chat.bringToFront();
+      await chat.click(field);
+      await chat.keyboard.type("hello sir  i can do this job");
+
+      await panel.bringToFront();
+      await panel.click("#grab");
+      await panel.waitForFunction(() => /Grabbed/.test(document.getElementById("status").textContent));
+      assert.equal(await panel.inputValue("#draft"), "hello sir  i can do this job");
+      await panel.click("#polish");
+      await panel.waitForSelector("#result:not([hidden])");
+      assert.equal(await panel.inputValue("#polished"), "Hello sir I can do this job.");
+      assert.match(await status.textContent(), /Demo mode/);
+
+      await panel.click("#insert");
+      await panel.waitForFunction(() => /Inserted/.test(document.getElementById("status").textContent));
+      const got = await chat.$eval(field, (el) => ("value" in el ? el.value : el.innerText));
+      assert.equal(got.trim(), "Hello sir I can do this job.", `${field} holds the polished text`);
+      console.log(`ok  grab, polish and insert on ${field}`);
+    }
+
+    assert.equal(await panel.textContent("#allowance"), "0 left today");
+    await panel.click("#polish");
+    await panel.waitForFunction(() => /used today's free polishes/.test(document.getElementById("status").textContent));
+    console.log("ok  daily limit is enforced by the server");
+  } finally {
+    await context.close();
+    server.kill();
+    fs.rmSync(profile, { recursive: true, force: true });
+  }
+})().catch((error) => { console.error(error); process.exit(1); });
