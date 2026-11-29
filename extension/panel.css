@@ -130,3 +130,23 @@ footer {
 .verdict.careful { border-color: var(--accent); color: var(--accent); }
 #verdict-flags { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; }
 #verdict-flags strong { display: block; }
+.cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cards:empty { display: none; }
+.cards li {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cards .move { border-left: 4px solid var(--accent); }
+.cards .head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.cards .head strong { overflow-wrap: anywhere; }
+.cards p { margin: 0; }
+.cards button.primary { align-self: flex-start; padding: 6px 12px; }
+#moves-empty:empty, #today-status:empty { display: none; }
+#today-status { margin: 0; }
+#today-status.error { color: var(--error); }
+.view h2 { margin-top: 6px; }

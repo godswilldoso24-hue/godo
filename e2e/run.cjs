@@ -62,6 +62,29 @@ const PAGE = `<!doctype html><title>stand-in chat</title>
     assert.equal(await panel.textContent("#plan"), "Trial: 14 days left");
     console.log("ok  sign-up starts the 14-day trial");
 
+    // Today tab: starts empty, suggests the platform of the open page, and takes a client.
+    await panel.waitForFunction(() => /Add the clients/.test(document.getElementById("moves-empty").textContent));
+    assert.equal(await panel.inputValue("#client-platform"), "LinkedIn");
+    await panel.fill("#client-name", "Sara");
+    await panel.fill("#client-note", "wants the logo by Friday");
+    await panel.click("#client-form button[type=submit]");
+    await panel.waitForSelector("#clients li");
+    assert.equal(await panel.textContent("#moves-empty"), "Nothing needs you today.");
+    await panel.click("#client-form button[type=submit]"); // empty name: the browser blocks it
+    await panel.fill("#client-name", "Sara");
+    await panel.click("#client-form button[type=submit]");
+    await panel.waitForFunction(() => /already in your list/.test(document.getElementById("today-status").textContent));
+    await panel.fill("#client-name", "");
+
+    // Marking that Sara is waiting on us makes her today's move, which leads into Polish.
+    await panel.selectOption("#clients li select", "reply");
+    await panel.waitForSelector("#moves li");
+    assert.equal(await panel.textContent("#moves li strong"), "Reply to Sara");
+    await panel.click("#moves li button");
+    await panel.waitForSelector("#view-polish:not([hidden])");
+    assert.equal(await panel.locator("#for-client option:checked").textContent(), "Sara (LinkedIn)");
+    console.log("ok  today tab: add a client, see the move, jump to polish");
+
     for (const field of ["#rich", "#plain"]) {
       await chat.bringToFront();
       await chat.click(field);
@@ -77,13 +100,19 @@ const PAGE = `<!doctype html><title>stand-in chat</title>
       assert.equal(await panel.inputValue("#polished"), "Hello sir I can do this job.");
 
       await panel.click("#insert");
-      await panel.waitForFunction(() => /Inserted/.test(document.getElementById("status").textContent));
+      await panel.waitForFunction(() => /Inserted.*noted that you contacted/.test(document.getElementById("status").textContent));
       const got = await chat.$eval(field, (el) => ("value" in el ? el.value : el.innerText));
       assert.equal(got.trim(), "Hello sir I can do this job.", `${field} holds the polished text`);
       console.log(`ok  grab, polish and insert on ${field}`);
     }
 
     assert.equal(await panel.textContent("#allowance"), "0 of 2 polishes left today");
+
+    // Using a message for Sara cleared her move and set her to "waiting for their reply".
+    await panel.click("#tab-today");
+    assert.equal(await panel.locator("#moves li").count(), 0);
+    assert.equal(await panel.inputValue("#clients li select"), "waiting");
+    console.log("ok  inserting a message for a client updates the briefing");
 
     // Scam check: select a suspicious post on the page, grab it, check it.
     await chat.bringToFront();
@@ -123,6 +152,8 @@ const PAGE = `<!doctype html><title>stand-in chat</title>
     await panel.reload();
     await panel.waitForSelector("#app:not([hidden])");
     assert.equal(await panel.textContent("#who"), "ada@example.com");
+    await panel.waitForSelector("#clients li");
+    assert.equal(await panel.textContent("#clients li strong"), "Sara", "clients are still there after reopening");
     assert.equal(await panel.isHidden("#pin-tip"), true, "a hidden pin tip stays hidden");
     console.log("ok  sign-out, sign-in and staying signed in");
   } finally {

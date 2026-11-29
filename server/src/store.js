@@ -28,6 +28,18 @@ export function createStore(file) {
       used INTEGER NOT NULL,
       PRIMARY KEY (user_id, day)
     );
+    CREATE TABLE IF NOT EXISTS clients (
+      id INTEGER PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      name TEXT NOT NULL,
+      platform TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'quiet',
+      status_since INTEGER NOT NULL,
+      last_contact_at INTEGER,
+      created_at INTEGER NOT NULL,
+      UNIQUE (user_id, name, platform)
+    );
   `);
 
   const q = {
@@ -42,6 +54,13 @@ export function createStore(file) {
     consume: db.prepare(`INSERT INTO usage (user_id, day, used) VALUES (?1, ?2, 1)
       ON CONFLICT(user_id, day) DO UPDATE SET used = used + 1 WHERE used < ?3 RETURNING used`),
     refund: db.prepare("UPDATE usage SET used = used - 1 WHERE user_id = ? AND day = ? AND used > 0"),
+    // Every client statement is scoped by user_id, so one account can never touch another's clients.
+    clients: db.prepare("SELECT id, name, platform, note, status, status_since, last_contact_at FROM clients WHERE user_id = ? ORDER BY name COLLATE NOCASE"),
+    clientCount: db.prepare("SELECT COUNT(*) AS n FROM clients WHERE user_id = ?"),
+    insertClient: db.prepare("INSERT INTO clients (user_id, name, platform, note, status_since, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5) ON CONFLICT(user_id, name, platform) DO NOTHING"),
+    setStatus: db.prepare("UPDATE clients SET status = ?3, status_since = ?4 WHERE user_id = ?1 AND id = ?2"),
+    contacted: db.prepare("UPDATE clients SET status = 'waiting', status_since = ?3, last_contact_at = ?3 WHERE user_id = ?1 AND id = ?2"),
+    deleteClient: db.prepare("DELETE FROM clients WHERE user_id = ? AND id = ?"),
   };
 
   return {
@@ -57,6 +76,13 @@ export function createStore(file) {
     used: (userId, day) => q.used.get(userId, day)?.used ?? 0,
     tryConsume: (userId, day, limit) => limit > 0 && q.consume.get(userId, day, limit) !== undefined,
     refund: (userId, day) => q.refund.run(userId, day),
+    clients: (userId) => q.clients.all(userId),
+    clientCount: (userId) => q.clientCount.get(userId).n,
+    // The next four return false when nothing matched (duplicate, or not this user's client).
+    addClient: (userId, name, platform, note, now) => q.insertClient.run(userId, name, platform, note, now).changes > 0,
+    setClientStatus: (userId, id, status, now) => q.setStatus.run(userId, id, status, now).changes > 0,
+    markContacted: (userId, id, now) => q.contacted.run(userId, id, now).changes > 0,
+    deleteClient: (userId, id) => q.deleteClient.run(userId, id).changes > 0,
     close: () => db.close(),
   };
 }

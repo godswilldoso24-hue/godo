@@ -34,8 +34,31 @@
 
   <main id="app" hidden>
     <div class="tabs" role="tablist">
-      <button id="tab-polish" type="button" role="tab" aria-selected="true" aria-controls="view-polish">Polish</button>
+      <button id="tab-today" type="button" role="tab" aria-selected="true" aria-controls="view-today">Today</button>
+      <button id="tab-polish" type="button" role="tab" aria-selected="false" aria-controls="view-polish">Polish</button>
       <button id="tab-check" type="button" role="tab" aria-selected="false" aria-controls="view-check">Scam check</button>
+    </div>
+
+    <div id="view-today" class="view" role="tabpanel" aria-labelledby="tab-today">
+      <h2>Today's moves</h2>
+      <ul id="moves" class="cards"></ul>
+      <p id="moves-empty" class="muted"></p>
+
+      <h2>Your clients</h2>
+      <ul id="clients" class="cards"></ul>
+      <form id="client-form">
+        <label for="client-name">Add a client</label>
+        <input id="client-name" maxlength="80" placeholder="Name" required>
+        <input id="client-note" maxlength="200" placeholder="Note (optional), e.g. wants the logo by Friday" aria-label="Note">
+        <div class="row">
+          <select id="client-platform" aria-label="Platform">
+            <option>WhatsApp</option><option>Fiverr</option><option>Upwork</option>
+            <option>LinkedIn</option><option>Instagram</option><option>Other</option>
+          </select>
+          <button type="submit" class="secondary">Add</button>
+        </div>
+      </form>
+      <p id="today-status" role="status" class="muted"></p>
     </div>
 
     <div id="view-check" class="view" role="tabpanel" aria-labelledby="tab-check" hidden>
@@ -53,7 +76,9 @@
       </section>
     </div>
 
-    <div id="view-polish" class="view" role="tabpanel" aria-labelledby="tab-polish">
+    <div id="view-polish" class="view" role="tabpanel" aria-labelledby="tab-polish" hidden>
+    <label for="for-client">Who is this for?</label>
+    <select id="for-client"><option value="">No one in particular</option></select>
     <label for="draft">Your message</label>
     <textarea id="draft" rows="6" placeholder="Type your rough message, or grab it from the page."></textarea>
 

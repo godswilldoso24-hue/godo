@@ -53,7 +53,19 @@ function writeField(el, text) {
   document.execCommand("insertText", false, text);
 }
 
+const PLATFORMS = {
+  "web.whatsapp.com": "WhatsApp",
+  "www.fiverr.com": "Fiverr",
+  "www.upwork.com": "Upwork",
+  "www.linkedin.com": "LinkedIn",
+  "www.instagram.com": "Instagram",
+};
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type === "godo:site") {
+    sendResponse({ platform: PLATFORMS[location.hostname] ?? null });
+    return;
+  }
   if (message?.type === "godo:grab") {
     const selected = getSelection()?.toString().trim();
     const field = currentField();

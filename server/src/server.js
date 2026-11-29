@@ -1,5 +1,6 @@
 import http from "node:http";
 import { fileURLToPath } from "node:url";
+import { buildBriefing } from "./briefing.js";
 import { checkText } from "./check.js";
 import { hashPassword, hashToken, newSessionToken, verifyPassword } from "./auth.js";
 import { createPolisher, mockPolish, PolishError as ApiError, TONES } from "./polish.js";
@@ -10,6 +11,9 @@ const SESSION_MS = 30 * DAY_MS;
 const MAX_BODY_BYTES = 20_000;
 const MAX_TEXT_CHARS = 4_000;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PLATFORMS = ["WhatsApp", "Fiverr", "Upwork", "LinkedIn", "Instagram", "Other"];
+const CLIENT_STATUSES = ["quiet", "waiting", "reply"];
+const MAX_CLIENTS = 500;
 const MAX_FAILED_SIGN_INS = 8;
 const FAILED_SIGN_IN_WINDOW_MS = 15 * 60 * 1000;
 
@@ -19,7 +23,7 @@ function send(res, status, body, origin) {
   if (origin?.startsWith("chrome-extension://")) {
     headers["access-control-allow-origin"] = origin;
     headers["access-control-allow-headers"] = "content-type, authorization";
-    headers["access-control-allow-methods"] = "POST, GET, OPTIONS";
+    headers["access-control-allow-methods"] = "POST, GET, DELETE, OPTIONS";
     headers.vary = "origin";
   }
   res.writeHead(status, headers);
@@ -41,7 +45,7 @@ async function readJson(req) {
   throw new ApiError("bad_request", "The request was not valid JSON.", 400);
 }
 
-export function createServer({ polish, store, limits, trialDays = 14, mock = false, now = () => Date.now() }) {
+export function createServer({ polish, store, limits, trialDays = 14, followUpDays = 3, mock = false, now = () => Date.now() }) {
   const utcDay = () => new Date(now()).toISOString().slice(0, 10);
   const failedSignIns = new Map(); // email -> { count, resetAt }
 
@@ -83,6 +87,36 @@ export function createServer({ polish, store, limits, trialDays = 14, mock = fal
     return user;
   }
 
+  // The client list plus today's briefing: everything the Today tab shows.
+  function overview(user) {
+    const clients = store.clients(user.id);
+    const { moves, more } = buildBriefing(clients, now(), followUpDays);
+    return {
+      clients: clients.map(({ id, name, platform, note, status }) => ({ id, name, platform, note, status })),
+      moves,
+      more,
+    };
+  }
+
+  const notFound = () => new ApiError("not_found", "That client no longer exists.", 404);
+
+  // Routes for one client: /v1/clients/<id> and /v1/clients/<id>/contacted
+  async function clientRoute(req, id, action) {
+    const user = requireUser(req);
+    if (req.method === "POST" && action === "contacted") {
+      if (!store.markContacted(user.id, id, now())) throw notFound();
+    } else if (req.method === "POST" && !action) {
+      const { status } = await readJson(req);
+      if (!CLIENT_STATUSES.includes(status)) throw new ApiError("bad_request", "Unknown status.", 400);
+      if (!store.setClientStatus(user.id, id, status, now())) throw notFound();
+    } else if (req.method === "DELETE" && !action) {
+      if (!store.deleteClient(user.id, id)) throw notFound();
+    } else {
+      return null;
+    }
+    return [200, overview(user)];
+  }
+
   const routes = {
     "GET /health": async () => [200, { ok: true, mock }],
 
@@ -121,6 +155,25 @@ export function createServer({ polish, store, limits, trialDays = 14, mock = fal
     },
 
     "GET /v1/me": async (req) => [200, { account: account(requireUser(req)) }],
+
+    "GET /v1/overview": async (req) => [200, overview(requireUser(req))],
+
+    "POST /v1/clients": async (req) => {
+      const user = requireUser(req);
+      const body = await readJson(req);
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      const note = typeof body.note === "string" ? body.note.trim() : "";
+      if (!name || name.length > 80) throw new ApiError("bad_request", "Give the client a name of up to 80 characters.", 400);
+      if (note.length > 200) throw new ApiError("bad_request", "Keep the note under 200 characters.", 400);
+      if (!PLATFORMS.includes(body.platform)) throw new ApiError("bad_request", "Unknown platform.", 400);
+      if (store.clientCount(user.id) >= MAX_CLIENTS) {
+        throw new ApiError("too_many", `You can keep up to ${MAX_CLIENTS} clients.`, 409);
+      }
+      if (!store.addClient(user.id, name, body.platform, note, now())) {
+        throw new ApiError("duplicate", `${name} on ${body.platform} is already in your list.`, 409);
+      }
+      return [201, overview(user)];
+    },
 
     // Rule-based, so it costs nothing to run and does not use the daily allowance.
     "POST /v1/check": async (req) => {
@@ -166,10 +219,11 @@ export function createServer({ polish, store, limits, trialDays = 14, mock = fal
     try {
       if (req.method === "OPTIONS") return send(res, 204, undefined, origin);
       const { pathname } = new URL(req.url, "http://localhost");
+      const client = /^\/v1\/clients\/(\d{1,15})(?:\/(contacted))?$/.exec(pathname);
       const route = routes[`${req.method} ${pathname}`];
-      if (!route) return send(res, 404, { error: "not_found", message: "Not found." }, origin);
-      const [status, body] = await route(req);
-      send(res, status, body, origin);
+      const result = client ? await clientRoute(req, Number(client[1]), client[2]) : route ? await route(req) : null;
+      if (!result) return send(res, 404, { error: "not_found", message: "Not found." }, origin);
+      send(res, result[0], result[1], origin);
     } catch (error) {
       if (error instanceof ApiError) {
         return send(res, error.status, { error: error.code, message: error.message }, origin);
@@ -188,7 +242,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const limits = { free: Number(env.GODO_FREE_LIMIT ?? 10), full: Number(env.GODO_FULL_LIMIT ?? 100) };
   const store = createStore(env.GODO_DB ?? "data/godo.db");
   const polish = mock ? mockPolish : createPolisher({ model });
-  createServer({ polish, store, limits, trialDays: Number(env.GODO_TRIAL_DAYS ?? 14), mock }).listen(port, () => {
+  createServer({ polish, store, limits, trialDays: Number(env.GODO_TRIAL_DAYS ?? 14), followUpDays: Number(env.GODO_FOLLOW_UP_DAYS ?? 3), mock }).listen(port, () => {
     console.log(`Godo server on http://localhost:${port} (${mock ? "mock mode, no AI" : `model ${model}`}; free ${limits.free}/day, trial and paid ${limits.full}/day)`);
   });
 }

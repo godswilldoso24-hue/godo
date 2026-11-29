@@ -48,10 +48,16 @@ function showAccount(account) {
   $("who").textContent = account.email;
 }
 
-function showApp(account) {
+async function showApp(account) {
   showAccount(account);
   $("auth").hidden = true;
   $("app").hidden = false;
+  showTab("today");
+  const { ok, body } = await api("GET", "/v1/overview");
+  if (ok) renderOverview(body);
+  // Suggest the platform of the page the user is on for new clients.
+  const site = await askPage({ type: "godo:site" });
+  if (site?.platform) $("client-platform").value = site.platform;
 }
 
 async function showSignIn(message = "") {
@@ -65,7 +71,8 @@ async function showSignIn(message = "") {
   $("result").hidden = true;
   $("suspect").value = "";
   $("verdict").hidden = true;
-  showTab("polish");
+  renderOverview({ clients: [], moves: [], more: 0 });
+  todayStatus("");
   status("");
   $("auth").hidden = false;
   setStatus($("auth-status"), message);
@@ -109,7 +116,7 @@ $("auth-form").addEventListener("submit", async (event) => {
     await chrome.storage.local.set({ token });
     $("password").value = "";
     status("");
-    showApp(body.account);
+    await showApp(body.account);
   } finally {
     $("auth-submit").disabled = false;
   }
@@ -170,28 +177,122 @@ $("polish").addEventListener("click", guarded(async () => {
   }
 }));
 
-$("insert").addEventListener("click", async () => {
+$("insert").addEventListener("click", guarded(async () => {
   const reply = await askPage({ type: "godo:insert", text: polished.value });
   if (!reply) return status(UNSUPPORTED, true);
   if (!reply.ok) return status("Click into the message box on the page first, then insert.", true);
-  status("Inserted. Read it over, then send it yourself.");
-});
+  status(`Inserted. Read it over, then send it yourself.${await noteContact()}`);
+}));
 
-$("copy").addEventListener("click", async () => {
+$("copy").addEventListener("click", guarded(async () => {
   await navigator.clipboard.writeText(polished.value);
-  status("Copied.");
-});
+  status(`Copied.${await noteContact()}`);
+}));
 
 // ---------- tabs ----------
 
 function showTab(name) {
-  for (const tab of ["polish", "check"]) {
+  for (const tab of ["today", "polish", "check"]) {
     $(`tab-${tab}`).setAttribute("aria-selected", String(tab === name));
     $(`view-${tab}`).hidden = tab !== name;
   }
 }
+$("tab-today").addEventListener("click", () => showTab("today"));
 $("tab-polish").addEventListener("click", () => showTab("polish"));
 $("tab-check").addEventListener("click", () => showTab("check"));
+
+// ---------- today: briefing and clients ----------
+
+const todayStatus = (text, isError) => setStatus($("today-status"), text, isError);
+const STATUS_LABELS = { quiet: "Nothing needed", waiting: "Waiting for their reply", reply: "I need to reply" };
+const followUpDraft = (name) =>
+  `Hi ${name}, I wanted to follow up on my last message. Is there anything else you need from me to move forward?`;
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+function renderOverview({ clients, moves, more }) {
+  $("moves").replaceChildren(...moves.map((move) => {
+    const isReply = move.kind === "reply";
+    const detail = isReply
+      ? `${move.platform} · they are waiting for you`
+      : `${move.platform} · quiet for ${move.daysQuiet} days`;
+    const button = el("button", { type: "button", className: "primary" }, isReply ? "Write reply" : "Write follow-up");
+    button.addEventListener("click", () => {
+      $("for-client").value = String(move.clientId);
+      if (!isReply && !draft.value.trim()) draft.value = followUpDraft(move.name);
+      showTab("polish");
+      draft.focus();
+    });
+    return el("li", { className: "move" },
+      el("strong", {}, `${isReply ? "Reply to" : "Follow up with"} ${move.name}`),
+      el("p", { className: "muted" }, detail),
+      button);
+  }));
+  $("moves-empty").textContent =
+    moves.length ? (more ? `And ${more} more after these.` : "")
+    : clients.length ? "Nothing needs you today."
+    : "Add the clients you are talking to, and Godo will tell you each day who needs a message.";
+
+  $("clients").replaceChildren(...clients.map((client) => {
+    const select = el("select", { ariaLabel: `Status for ${client.name}` },
+      ...Object.entries(STATUS_LABELS).map(([value, label]) => el("option", { value }, label)));
+    select.value = client.status;
+    select.addEventListener("change", guarded(() =>
+      changeClients("POST", `/v1/clients/${client.id}`, { status: select.value })));
+    const remove = el("button", { type: "button", className: "link" }, "Remove");
+    remove.addEventListener("click", guarded(() => changeClients("DELETE", `/v1/clients/${client.id}`)));
+    return el("li", {},
+      el("div", { className: "head" }, el("strong", {}, client.name), el("span", { className: "muted small" }, client.platform)),
+      ...(client.note ? [el("p", { className: "muted" }, client.note)] : []),
+      select,
+      remove);
+  }));
+
+  const chosen = $("for-client").value;
+  $("for-client").replaceChildren(
+    el("option", { value: "" }, "No one in particular"),
+    ...clients.map((c) => el("option", { value: String(c.id) }, `${c.name} (${c.platform})`)));
+  if (clients.some((c) => String(c.id) === chosen)) $("for-client").value = chosen;
+}
+
+// Every client change returns the fresh list and briefing.
+async function changeClients(method, path, body) {
+  const result = await api(method, path, body);
+  if (result.ok) {
+    renderOverview(result.body);
+    todayStatus("");
+  } else {
+    todayStatus(result.body.message ?? "Godo could not save that.", true);
+  }
+  return result.ok;
+}
+
+$("client-form").addEventListener("submit", guarded(async (event) => {
+  event.preventDefault();
+  const added = await changeClients("POST", "/v1/clients", {
+    name: $("client-name").value,
+    note: $("client-note").value,
+    platform: $("client-platform").value,
+  });
+  if (added) {
+    $("client-name").value = "";
+    $("client-note").value = "";
+  }
+}));
+
+// After the user has used a message for a client, note that they were contacted.
+async function noteContact() {
+  const id = $("for-client").value;
+  if (!id) return "";
+  const { ok, body } = await api("POST", `/v1/clients/${id}/contacted`);
+  if (!ok) return "";
+  renderOverview(body);
+  return " Godo noted that you contacted them.";
+}
 
 // ---------- scam check ----------
 
@@ -259,7 +360,7 @@ $("pin-tip-close").addEventListener("click", async () => {
   if (!token) return showSignIn();
   try {
     const { ok, body } = await api("GET", "/v1/me");
-    if (ok) return showApp(body.account);
+    if (ok) return await showApp(body.account);
     // Server unreachable: keep the sign-in, and say why nothing loaded.
     $("auth").hidden = false;
     setAuthMode(false);

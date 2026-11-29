@@ -5,6 +5,7 @@ Godo helps freelancers and small sellers polish their client messages before sen
 What works so far:
 
 - **Language polish.** You type or grab a rough message, Godo rewrites it clearly, and you insert it back into the page. Godo never sends a message for you.
+- **Today.** You keep a list of the clients you are talking to, across all platforms. Each day Godo shows up to three moves: clients waiting on your reply, and clients who have been quiet for three days since you last wrote. Using a polished message for a client updates this automatically.
 - **Scam check.** Paste or grab a job post or message, and Godo lists common warning signs: upfront fees, requests for codes or bank details, overpayment tricks, moving off the platform and more. It runs on fixed rules, so it needs no AI and costs nothing per use.
 - **Accounts.** People create an account with an email and password. A new account gets 14 days of the full version, then drops to the free plan and keeps working.
 - **Daily limits.** Each plan has a daily number of polishes, counted on the server and saved, so it survives restarts and sign-outs.
@@ -52,6 +53,7 @@ Then load the extension in Chrome:
 | `GODO_FREE_LIMIT` | `10` | Polishes per day on the free plan |
 | `GODO_FULL_LIMIT` | `100` | Polishes per day during the trial and on the paid plan |
 | `GODO_TRIAL_DAYS` | `14` | Length of the trial for a new account |
+| `GODO_FOLLOW_UP_DAYS` | `3` | Quiet days before Godo suggests a follow-up |
 | `GODO_DB` | `data/godo.db` | Where accounts and usage are saved (a SQLite file) |
 
 The server needs Node 22.13 or newer, for its built-in SQLite.
@@ -99,6 +101,8 @@ Chrome does not allow an extension to pin itself to the toolbar. Godo opens a we
 - **No way to pay yet.** The paid plan exists in the server, but nothing sets it.
 - **The extension points at `http://localhost:8787`.** It needs a hosted server address, served over HTTPS, before anyone else can use it.
 - **Insert is tested on a plain text box and a basic rich-text box**, not yet on each platform's real message box.
+- **The client list is filled in by hand.** Godo does not yet read conversations to learn who your clients are or notice when they reply; you add clients and set "I need to reply" yourself.
+- **The briefing shows when you open the panel.** There are no notifications yet.
 - **The scam check only knows its rules.** It works on English text and can miss a scam that uses different wording, or flag an honest message that happens to match.
 - **The database is a file on the server's disk.** A host that wipes the disk on restart (many free plans do) would lose every account. Use a host with a persistent disk, or move to a hosted database first.
 - **The real AI call has not been run.** Everything so far was tested in mock mode.
