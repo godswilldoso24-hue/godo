@@ -68,6 +68,23 @@ node e2e/run.cjs
 
 The second command needs Playwright with Chromium installed.
 
+## Publishing to the Chrome Web Store
+
+Not done yet. Before the extension can be listed:
+
+1. **Host the server** at a public HTTPS address.
+2. **Point the extension at it:** change `DEFAULT_SERVER` in `extension/panel.js` and `host_permissions` in `extension/manifest.json` from `http://localhost:8787` to that address.
+3. **Write a privacy policy** and publish it at a public link. The store requires one because Godo handles message text and email addresses.
+4. **Build the upload file:**
+
+   ```bash
+   ./scripts/package.sh
+   ```
+
+5. **Upload** `dist/godo-extension-<version>.zip` in the Chrome Web Store developer dashboard and submit it for review.
+
+Chrome does not allow an extension to pin itself to the toolbar. Godo opens a welcome page on first install that shows how to pin it and confirms once it is pinned, and the panel shows a tip until then.
+
 ## How accounts are protected
 
 - Passwords are stored salted and hashed (scrypt), never as plain text.

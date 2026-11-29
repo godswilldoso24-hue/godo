@@ -179,6 +179,20 @@ $("copy").addEventListener("click", async () => {
   status("Copied.");
 });
 
+// ---------- pin tip ----------
+
+(async () => {
+  const [{ isOnToolbar }, { pinTipHidden }] = await Promise.all([
+    chrome.action.getUserSettings(),
+    chrome.storage.local.get("pinTipHidden"),
+  ]);
+  $("pin-tip").hidden = isOnToolbar || Boolean(pinTipHidden);
+})();
+$("pin-tip-close").addEventListener("click", async () => {
+  $("pin-tip").hidden = true;
+  await chrome.storage.local.set({ pinTipHidden: true });
+});
+
 // ---------- start ----------
 
 (async () => {

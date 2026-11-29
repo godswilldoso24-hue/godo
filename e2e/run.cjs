@@ -36,6 +36,12 @@ const PAGE = `<!doctype html><title>stand-in chat</title>
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
     const extensionId = new URL(worker.url()).host;
 
+    // First install opens the welcome page, which shows how to pin Godo.
+    const welcome = context.pages().find((p) => p.url().endsWith("/welcome.html")) ??
+      (await context.waitForEvent("page", (p) => p.url().endsWith("/welcome.html")));
+    await welcome.waitForFunction(() => /pin Godo/.test(document.getElementById("pin-state").textContent));
+    console.log("ok  welcome page opens on install");
+
     const chat = await context.newPage();
     await chat.goto("https://www.linkedin.com/messaging/");
     await chat.bringToFront();
@@ -48,6 +54,7 @@ const PAGE = `<!doctype html><title>stand-in chat</title>
 
     // A new install starts signed out; create an account.
     await panel.waitForSelector("#auth:not([hidden])");
+    await panel.click("#pin-tip-close"); // shown because Godo is not pinned yet
     await panel.fill("#email", "ada@example.com");
     await panel.fill("#password", "correct horse");
     await panel.click("#auth-submit");
@@ -97,6 +104,7 @@ const PAGE = `<!doctype html><title>stand-in chat</title>
     await panel.reload();
     await panel.waitForSelector("#app:not([hidden])");
     assert.equal(await panel.textContent("#who"), "ada@example.com");
+    assert.equal(await panel.isHidden("#pin-tip"), true, "a hidden pin tip stays hidden");
     console.log("ok  sign-out, sign-in and staying signed in");
   } finally {
     await context.close();
