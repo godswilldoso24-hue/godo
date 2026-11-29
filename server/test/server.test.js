@@ -63,6 +63,15 @@ test("bad input and failed polishes do not spend allowance", async () => {
   assert.equal((await call("GET", "/v1/me", { token })).body.account.remaining, 2);
 });
 
+test("the scam check needs sign-in and does not spend allowance", async () => {
+  assert.equal((await call("POST", "/v1/check", { body: { text: "hi" } })).status, 401);
+  assert.equal((await call("POST", "/v1/check", { token, body: { text: "" } })).status, 400);
+  const r = await call("POST", "/v1/check", { token, body: { text: "Pay the registration fee first" } });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.level, "high");
+  assert.equal((await call("GET", "/v1/me", { token })).body.account.remaining, 2);
+});
+
 test("polishes count down and stop at the plan's daily limit", async () => {
   const first = await polish(token, "hello sir  i can do the job");
   assert.equal(first.body.polished, "Hello sir I can do the job.");

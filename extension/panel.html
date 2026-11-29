@@ -33,6 +33,27 @@
   </main>
 
   <main id="app" hidden>
+    <div class="tabs" role="tablist">
+      <button id="tab-polish" type="button" role="tab" aria-selected="true" aria-controls="view-polish">Polish</button>
+      <button id="tab-check" type="button" role="tab" aria-selected="false" aria-controls="view-check">Scam check</button>
+    </div>
+
+    <div id="view-check" class="view" role="tabpanel" aria-labelledby="tab-check" hidden>
+      <label for="suspect">Job post or message to check</label>
+      <textarea id="suspect" rows="7" placeholder="Paste it here, or select the text on the page and grab it."></textarea>
+      <div class="row">
+        <button id="grab-check" type="button" class="secondary">Grab from page</button>
+        <button id="check" type="button" class="primary">Check</button>
+      </div>
+      <p id="check-status" role="status" class="muted"></p>
+      <section id="verdict" hidden>
+        <p id="verdict-level" class="verdict"></p>
+        <ul id="verdict-flags"></ul>
+        <p class="muted small">Godo checks for common warning signs. It can miss a scam, so trust your own judgement too.</p>
+      </section>
+    </div>
+
+    <div id="view-polish" class="view" role="tabpanel" aria-labelledby="tab-polish">
     <label for="draft">Your message</label>
     <textarea id="draft" rows="6" placeholder="Type your rough message, or grab it from the page."></textarea>
 
@@ -58,6 +79,7 @@
       </div>
       <p class="muted small">Godo never sends for you. Read it, then send it yourself.</p>
     </section>
+    </div>
 
     <footer class="muted small">
       <span id="allowance"></span>

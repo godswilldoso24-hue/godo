@@ -1,5 +1,6 @@
 import http from "node:http";
 import { fileURLToPath } from "node:url";
+import { checkText } from "./check.js";
 import { hashPassword, hashToken, newSessionToken, verifyPassword } from "./auth.js";
 import { createPolisher, mockPolish, PolishError as ApiError, TONES } from "./polish.js";
 import { createStore } from "./store.js";
@@ -120,6 +121,15 @@ export function createServer({ polish, store, limits, trialDays = 14, mock = fal
     },
 
     "GET /v1/me": async (req) => [200, { account: account(requireUser(req)) }],
+
+    // Rule-based, so it costs nothing to run and does not use the daily allowance.
+    "POST /v1/check": async (req) => {
+      requireUser(req);
+      const body = await readJson(req);
+      const text = typeof body.text === "string" ? body.text.trim() : "";
+      if (!text) throw new ApiError("bad_request", "There is nothing to check.", 400);
+      return [200, checkText(text)];
+    },
 
     "POST /v1/polish": async (req) => {
       const user = requireUser(req);

@@ -63,6 +63,9 @@ async function showSignIn(message = "") {
   draft.value = "";
   polished.value = "";
   $("result").hidden = true;
+  $("suspect").value = "";
+  $("verdict").hidden = true;
+  showTab("polish");
   status("");
   $("auth").hidden = false;
   setStatus($("auth-status"), message);
@@ -178,6 +181,60 @@ $("copy").addEventListener("click", async () => {
   await navigator.clipboard.writeText(polished.value);
   status("Copied.");
 });
+
+// ---------- tabs ----------
+
+function showTab(name) {
+  for (const tab of ["polish", "check"]) {
+    $(`tab-${tab}`).setAttribute("aria-selected", String(tab === name));
+    $(`view-${tab}`).hidden = tab !== name;
+  }
+}
+$("tab-polish").addEventListener("click", () => showTab("polish"));
+$("tab-check").addEventListener("click", () => showTab("check"));
+
+// ---------- scam check ----------
+
+const checkStatus = (text, isError) => setStatus($("check-status"), text, isError);
+const VERDICTS = {
+  none: "No common warning signs found.",
+  careful: "Be careful with this one.",
+  high: "High risk. This looks like a scam.",
+};
+
+$("grab-check").addEventListener("click", async () => {
+  const reply = await askPage({ type: "godo:grab" });
+  if (!reply) return checkStatus(UNSUPPORTED, true);
+  if (!reply.text) return checkStatus("Select the job post or message on the page first, then grab it.", true);
+  $("suspect").value = reply.text;
+  checkStatus("Grabbed the text from the page.");
+});
+
+$("check").addEventListener("click", guarded(async () => {
+  const text = $("suspect").value.trim();
+  if (!text) return checkStatus("Paste a job post or message to check first.", true);
+
+  $("check").disabled = true;
+  checkStatus("Checking…");
+  try {
+    const { ok, body } = await api("POST", "/v1/check", { text });
+    if (!ok) return checkStatus(body.message ?? "Godo could not check this.", true);
+
+    $("verdict-level").textContent = VERDICTS[body.level];
+    $("verdict-level").className = `verdict ${body.level}`;
+    $("verdict-flags").replaceChildren(...body.flags.map((flag) => {
+      const item = document.createElement("li");
+      const title = document.createElement("strong");
+      title.textContent = flag.title;
+      item.append(title, flag.why);
+      return item;
+    }));
+    $("verdict").hidden = false;
+    checkStatus("");
+  } finally {
+    $("check").disabled = false;
+  }
+}));
 
 // ---------- pin tip ----------
 

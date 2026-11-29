@@ -10,6 +10,7 @@ const fs = require("node:fs");
 
 const root = path.resolve(__dirname, "..");
 const PAGE = `<!doctype html><title>stand-in chat</title>
+<p id="post">You are hired! Kindly pay the registration fee and message me on Telegram.</p>
 <div id="rich" contenteditable="true" style="border:1px solid;min-height:40px"></div>
 <textarea id="plain"></textarea>`;
 
@@ -50,7 +51,6 @@ const PAGE = `<!doctype html><title>stand-in chat</title>
 
     const panel = await context.newPage();
     await panel.goto(`chrome-extension://${extensionId}/panel.html?tabId=${tabId}`);
-    const status = panel.locator("#status");
 
     // A new install starts signed out; create an account.
     await panel.waitForSelector("#auth:not([hidden])");
@@ -72,9 +72,9 @@ const PAGE = `<!doctype html><title>stand-in chat</title>
       await panel.waitForFunction(() => /Grabbed/.test(document.getElementById("status").textContent));
       assert.equal(await panel.inputValue("#draft"), "hello sir  i can do this job");
       await panel.click("#polish");
-      await panel.waitForSelector("#result:not([hidden])");
+      // Wait on the status line: on the second pass the previous result is still showing.
+      await panel.waitForFunction(() => /Demo mode/.test(document.getElementById("status").textContent));
       assert.equal(await panel.inputValue("#polished"), "Hello sir I can do this job.");
-      assert.match(await status.textContent(), /Demo mode/);
 
       await panel.click("#insert");
       await panel.waitForFunction(() => /Inserted/.test(document.getElementById("status").textContent));
@@ -84,6 +84,25 @@ const PAGE = `<!doctype html><title>stand-in chat</title>
     }
 
     assert.equal(await panel.textContent("#allowance"), "0 of 2 polishes left today");
+
+    // Scam check: select a suspicious post on the page, grab it, check it.
+    await chat.bringToFront();
+    await chat.locator("#post").selectText();
+    await panel.bringToFront();
+    await panel.click("#tab-check");
+    await panel.click("#grab-check");
+    await panel.waitForFunction(() => /registration fee/.test(document.getElementById("suspect").value));
+    await panel.click("#check");
+    await panel.waitForSelector("#verdict:not([hidden])");
+    assert.match(await panel.textContent("#verdict-level"), /High risk/);
+    assert.equal(await panel.locator("#verdict-flags li").count(), 2);
+    await panel.fill("#suspect", "We need a logo for our bakery. Budget is $150, paid by milestone.");
+    await panel.click("#check");
+    await panel.waitForFunction(() => /No common warning signs/.test(document.getElementById("verdict-level").textContent));
+    assert.equal(await panel.textContent("#allowance"), "0 of 2 polishes left today");
+    console.log("ok  scam check flags a scam, passes a normal post, and costs no allowance");
+
+    await panel.click("#tab-polish");
     await panel.click("#polish");
     await panel.waitForFunction(() => /used today's polishes/.test(document.getElementById("status").textContent));
     console.log("ok  daily limit is enforced by the server");

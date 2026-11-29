@@ -5,6 +5,7 @@ Godo helps freelancers and small sellers polish their client messages before sen
 What works so far:
 
 - **Language polish.** You type or grab a rough message, Godo rewrites it clearly, and you insert it back into the page. Godo never sends a message for you.
+- **Scam check.** Paste or grab a job post or message, and Godo lists common warning signs: upfront fees, requests for codes or bank details, overpayment tricks, moving off the platform and more. It runs on fixed rules, so it needs no AI and costs nothing per use.
 - **Accounts.** People create an account with an email and password. A new account gets 14 days of the full version, then drops to the free plan and keeps working.
 - **Daily limits.** Each plan has a daily number of polishes, counted on the server and saved, so it survives restarts and sign-outs.
 
@@ -74,7 +75,7 @@ Not done yet. Before the extension can be listed:
 
 1. **Host the server** at a public HTTPS address.
 2. **Point the extension at it:** change `DEFAULT_SERVER` in `extension/panel.js` and `host_permissions` in `extension/manifest.json` from `http://localhost:8787` to that address.
-3. **Write a privacy policy** and publish it at a public link. The store requires one because Godo handles message text and email addresses.
+3. **Finish the privacy policy** in `docs/privacy-policy.md` and publish it at a public link. The store requires one because Godo handles message text and email addresses.
 4. **Build the upload file:**
 
    ```bash
@@ -98,4 +99,6 @@ Chrome does not allow an extension to pin itself to the toolbar. Godo opens a we
 - **No way to pay yet.** The paid plan exists in the server, but nothing sets it.
 - **The extension points at `http://localhost:8787`.** It needs a hosted server address, served over HTTPS, before anyone else can use it.
 - **Insert is tested on a plain text box and a basic rich-text box**, not yet on each platform's real message box.
+- **The scam check only knows its rules.** It works on English text and can miss a scam that uses different wording, or flag an honest message that happens to match.
+- **The database is a file on the server's disk.** A host that wipes the disk on restart (many free plans do) would lose every account. Use a host with a persistent disk, or move to a hosted database first.
 - **The real AI call has not been run.** Everything so far was tested in mock mode.
