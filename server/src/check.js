@@ -35,7 +35,7 @@ const RULES = [
     id: "off_platform",
     weight: 2,
     title: "Wants to move the chat or the payment somewhere else",
-    why: "Freelance platforms protect your payment only while you stay on them. Moving to another app or a personal email early is how most scams start.",
+    why: "Freelance platforms protect your payment only while you stay on them. Moving to another app or a personal email early is a common way scams start.",
     pattern: /\b(telegram|whats\s?app|skype|signal|hangouts|google\s+chat|discord)\b|\b(outside|off)\s+(of\s+)?(upwork|fiverr|the\s+platform|this\s+platform)\b|\b[\w.+-]+@(gmail|yahoo|outlook|hotmail|proton(mail)?|aol)\.[a-z.]+\b|\bt\.me\//i,
   },
   {
