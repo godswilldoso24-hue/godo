@@ -236,7 +236,7 @@ export function createServer({ polish, store, limits, trialDays = 14, followUpDa
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const env = process.env;
-  const mock = env.GODO_MOCK === "1";
+  const mock = env.GODO_MOCK === "1" || process.argv.includes("--mock");
   const port = Number(env.PORT ?? 8787);
   const model = env.GODO_MODEL ?? "claude-opus-5-5";
   const limits = { free: Number(env.GODO_FREE_LIMIT ?? 10), full: Number(env.GODO_FULL_LIMIT ?? 100) };

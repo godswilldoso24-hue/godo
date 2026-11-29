@@ -6,7 +6,7 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "start": "node src/server.js",
-    "dev:mock": "GODO_MOCK=1 node src/server.js",
+    "dev:mock": "node src/server.js --mock",
     "test": "node --test"
   },
   "dependencies": {
